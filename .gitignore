@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.venv/
+.tools/
+uploads/
+artifacts/
+deliverables/
+storage/downloads/*
+!storage/downloads/.gitkeep
+*.log
+*.zip
+.DS_Store

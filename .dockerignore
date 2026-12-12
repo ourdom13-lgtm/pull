@@ -1,0 +1,13 @@
+node_modules
+dist
+.venv
+.git
+.gitignore
+.tools
+uploads
+artifacts
+deliverables
+storage/downloads/*
+*.log
+*.zip
+.DS_Store
