@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
-  ArrowDownToLine,
+  ArrowLeft,
   ArrowRight,
+  ArrowUpRight,
   AudioLines,
   Check,
   CheckCircle2,
@@ -17,9 +18,10 @@ import {
   Link2,
   LoaderCircle,
   LockKeyhole,
+  Moon,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
+  Sun,
   X,
   Zap,
 } from 'lucide-react';
@@ -37,6 +39,11 @@ import {
   FaXTwitter,
   FaYoutube,
 } from 'react-icons/fa6';
+import { LANGS, useI18n } from './i18n.jsx';
+import { useTheme } from './theme.js';
+
+// Where the VYZX home page lives. Change this one line if the address changes.
+const VYZX_URL = 'https://vyzx-production.up.railway.app';
 
 const PLATFORMS = [
   { id: 'instagram', name: 'Instagram', Icon: FaInstagram, color: '#d9367c', domains: ['instagram.com'] },
@@ -72,33 +79,22 @@ function formatDuration(seconds) {
     : `${minutes}:${String(secs).padStart(2, '0')}`;
 }
 
-function formatViews(views) {
-  if (!views) return '';
-  return `${new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(views)} views`;
-}
-
 async function apiRequest(path, options) {
   const response = await fetch(path, options);
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+  if (!response.ok) throw Object.assign(new Error(data.error || ''), { code: data.code || 'serverError' });
   return data;
 }
 
-function Brand({ footer = false }) {
-  return (
-    <a className={`brand ${footer ? 'brand-footer' : ''}`} href="#top" aria-label="Pull home">
-      <span className="brand-mark"><ArrowDownToLine size={20} strokeWidth={2.5} /></span>
-      <span>pull<span className="brand-dot">.</span></span>
-    </a>
-  );
-}
-
 function App() {
+  const { lang, setLang, t } = useI18n();
+  const { theme, toggle } = useTheme();
   const [url, setUrl] = useState('');
   const [status, setStatus] = useState('idle');
   const [media, setMedia] = useState(null);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  // A message is `{ key }` for our own words, or `{ code, text }` for a message that came from the server.
+  const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
   const [selectedType, setSelectedType] = useState('video');
   const [quality, setQuality] = useState('best');
   const [job, setJob] = useState(null);
@@ -107,6 +103,26 @@ function App() {
   const detectedPlatform = detectPlatform(url);
   const mediaPlatform = PLATFORMS.find((platform) => platform.id === media?.platformId);
   const isWorking = job && ['downloading', 'processing'].includes(job.status);
+  const themeLabel = theme === 'dark' ? t('theme.toLight') : t('theme.toDark');
+
+  // A message from the server carries a code; `api.<code>` is its translation, and the server's own words are the fallback.
+  const tr = (code, fallback) => {
+    if (!code) return fallback;
+    const key = `api.${code}`;
+    const text = t(key);
+    return text === key ? fallback : text;
+  };
+  const show = (item) => {
+    if (!item) return '';
+    if (item.key) return t(item.key);
+    return tr(item.code, item.text);
+  };
+  const formatViews = (views) => {
+    if (!views) return '';
+    return t('result.views', { n: new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(views) });
+  };
+
+  useEffect(() => { document.title = t('title'); }, [t]);
 
   useEffect(() => {
     if (!job?.id || !['downloading', 'processing'].includes(job.status)) return undefined;
@@ -120,7 +136,7 @@ function App() {
         setJob(data.job);
         if (['downloading', 'processing'].includes(data.job.status)) timer = setTimeout(poll, 700);
       } catch (pollError) {
-        if (!cancelled) setJob((current) => ({ ...current, status: 'error', error: pollError.message }));
+        if (!cancelled) setJob((current) => ({ ...current, status: 'error', error: pollError.message, errorCode: pollError.code }));
       }
     };
 
@@ -146,14 +162,14 @@ function App() {
     event?.preventDefault();
     if (status === 'loading') return;
     if (!url.trim()) {
-      setError('Paste a public post link to get started.');
+      setError({ key: 'error.noLink' });
       inputRef.current?.focus();
       return;
     }
     if (isWorking) await fetch(`/api/jobs/${job.id}`, { method: 'DELETE' }).catch(() => {});
     setStatus('loading');
-    setError('');
-    setNotice('');
+    setError(null);
+    setNotice(null);
     setMedia(null);
     setJob(null);
     autoDownloaded.current = null;
@@ -169,30 +185,30 @@ function App() {
       setQuality(data.media.mediaType === 'image' ? 'image' : 'best');
       setStatus('success');
     } catch (inspectError) {
-      setError(inspectError.message);
+      setError({ code: inspectError.code, text: inspectError.message });
       setStatus('error');
     }
   }
 
   async function handlePaste() {
-    setError('');
+    setError(null);
     try {
       const text = await navigator.clipboard.readText();
       if (!text) {
-        setNotice('Your clipboard is empty. Copy a post link first.');
+        setNotice({ key: 'notice.clipboardEmpty' });
       } else {
         setUrl(text.trim());
-        setNotice('Link pasted. You’re ready to go.');
+        setNotice({ key: 'notice.pasted' });
       }
     } catch {
-      setNotice('Clipboard access is blocked. Press Ctrl+V or ⌘V instead.');
+      setNotice({ key: 'notice.clipboardBlocked' });
       inputRef.current?.focus();
     }
   }
 
   async function handleDownload() {
     if (!media || isWorking) return;
-    setError('');
+    setError(null);
     const selectedQuality = selectedType === 'audio' ? 'audio' : selectedType === 'image' ? 'image' : quality;
     try {
       const data = await apiRequest('/api/jobs', {
@@ -203,7 +219,7 @@ function App() {
       autoDownloaded.current = null;
       setJob(data.job);
     } catch (downloadError) {
-      setError(downloadError.message);
+      setError({ code: downloadError.code, text: downloadError.message });
     }
   }
 
@@ -217,8 +233,8 @@ function App() {
     setUrl('');
     setMedia(null);
     setJob(null);
-    setError('');
-    setNotice('');
+    setError(null);
+    setNotice(null);
     setStatus('idle');
     autoDownloaded.current = null;
     requestAnimationFrame(() => inputRef.current?.focus());
@@ -231,289 +247,335 @@ function App() {
   }
 
   return (
-    <div className="app" id="top">
+    <>
       <header className="site-header">
-        <div className="header-inner">
-          <Brand />
-          <nav className="main-nav" aria-label="Main navigation">
-            <a className="nav-active" href="#downloader">Downloader</a>
-            <a href="#how-it-works">How it works</a>
-            <a href="#platforms">Platforms</a>
-          </nav>
-          <div className="free-badge"><span /> Free to use</div>
+        <div className="container header-inner">
+          <a className="brand" href={VYZX_URL} aria-label={t('brand.home')}>
+            <img className="logo-img" src="/vyzx-logo.png" alt="VYZX" width="466" height="238" />
+          </a>
+          <span className="header-note">{t('header.note')}</span>
+          <div className="header-tools">
+            <div className="lang-switch" role="group" aria-label={t('lang.label')}>
+              {LANGS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  lang={item.id}
+                  className={`lang-btn${lang === item.id ? ' is-on' : ''}`}
+                  aria-pressed={lang === item.id}
+                  onClick={() => setLang(item.id)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="theme-btn" onClick={toggle} aria-label={themeLabel} title={themeLabel}>
+              {theme === 'dark' ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
+            </button>
+          </div>
         </div>
       </header>
 
-      <main>
-        <section className="hero" aria-labelledby="hero-title">
-          <div className="hero-orb hero-orb-one" />
-          <div className="hero-orb hero-orb-two" />
-          <div className="hero-eyebrow"><Sparkles size={14} /> YOUR FAVORITES, OFFLINE</div>
-          <h1 id="hero-title">Save what moves you.<br />Keep it <span className="highlight">forever.</span></h1>
-          <p>Photos and videos from your favorite social platforms,<br className="desktop-break" /> saved to your device in a few simple clicks.</p>
-        </section>
+      <main className="container main">
+        <a className="back" href={`${VYZX_URL}/#tools`}>
+          <ArrowLeft size={16} aria-hidden="true" /> {t('common.allTools')}
+        </a>
+        <header className="tool-head">
+          <h1>Pull</h1>
+          <p>{t('head.desc')}</p>
+          <p className="tool-note">{t('head.note')}</p>
+        </header>
 
-        <section className="downloader-section" id="downloader" aria-label="Media downloader">
-          <div className={`downloader-card ${media ? 'has-media' : ''}`}>
-            <div className="card-heading">
-              <div className="card-title"><span className="card-title-icon"><Link2 size={16} /></span> Media downloader</div>
-              {detectedPlatform ? (
-                <div className="detected-platform">
-                  <detectedPlatform.Icon style={{ color: detectedPlatform.color }} />
-                  {detectedPlatform.name}
-                  <CheckCircle2 size={13} />
-                </div>
-              ) : (
-                <div className="public-label"><Globe2 size={13} /> Public posts only</div>
+        <section className="pull-card" aria-label="Media downloader">
+          <div className="field-row">
+            <label className="field-label" htmlFor="pull-url">{t('field.label')}</label>
+            {detectedPlatform ? (
+              <span className="chip is-found">
+                <span className="chip-tile" style={{ color: detectedPlatform.color }}>
+                  <detectedPlatform.Icon aria-hidden="true" />
+                </span>
+                {detectedPlatform.name}
+                <CheckCircle2 size={14} aria-hidden="true" />
+              </span>
+            ) : (
+              <span className="chip"><Globe2 size={14} aria-hidden="true" /> {t('field.publicOnly')}</span>
+            )}
+          </div>
+
+          <form className="url-form" onSubmit={handleInspect}>
+            <div className="input-wrap">
+              <Link2 className="input-icon" size={20} aria-hidden="true" />
+              <input
+                id="pull-url"
+                className="input"
+                ref={inputRef}
+                type="url"
+                value={url}
+                onChange={(event) => { setUrl(event.target.value); setError(null); setNotice(null); }}
+                placeholder="https://..."
+                aria-label={t('field.urlLabel')}
+                autoComplete="url"
+                spellCheck="false"
+                readOnly={status === 'loading'}
+              />
+              {url && (
+                <button className="clear" type="button" onClick={() => { setUrl(''); inputRef.current?.focus(); }} aria-label={t('field.clear')}>
+                  <X size={16} aria-hidden="true" />
+                </button>
               )}
             </div>
+            <div className="url-actions">
+              <button className="btn btn-ghost" type="button" onClick={handlePaste}>
+                <Clipboard size={16} aria-hidden="true" /> {t('field.paste')}
+              </button>
+              <button className="btn btn-primary" type="submit" disabled={status === 'loading'}>
+                {status === 'loading' ? <LoaderCircle className="spin" size={18} aria-hidden="true" /> : <Zap size={18} aria-hidden="true" />}
+                <span>{status === 'loading' ? t('field.fetching') : t('field.fetch')}</span>
+              </button>
+            </div>
+          </form>
 
-            <form className="url-form" onSubmit={handleInspect}>
-              <div className="input-shell">
-                <Link2 className="input-link-icon" size={20} />
-                <input
-                  ref={inputRef}
-                  type="url"
-                  value={url}
-                  onChange={(event) => { setUrl(event.target.value); setError(''); setNotice(''); }}
-                  placeholder="Paste a photo or video link here..."
-                  aria-label="Social media post URL"
-                  autoComplete="url"
-                  spellCheck="false"
-                  readOnly={status === 'loading'}
-                />
-                {url && (
-                  <button className="clear-button" type="button" onClick={() => { setUrl(''); inputRef.current?.focus(); }} aria-label="Clear URL">
-                    <X size={16} />
+          {notice && <p className="msg is-ok" role="status"><CheckCircle2 size={16} aria-hidden="true" /> <span>{show(notice)}</span></p>}
+          {error && <p className="msg is-error" role="alert"><AlertCircle size={18} aria-hidden="true" /> <span>{show(error)}</span></p>}
+
+          {status === 'loading' && (
+            <p className="load-line" role="status">
+              <LoaderCircle className="spin" size={18} aria-hidden="true" />
+              <span>{t('loading.finding')}</span>
+            </p>
+          )}
+
+          {media && (
+            <div className="media-result">
+              <div className="result-layout">
+                <div className="media-preview">
+                  {media.thumbnail ? (
+                    <img src={media.thumbnail} alt={t('result.previewAlt')} referrerPolicy="no-referrer" onError={(event) => { event.currentTarget.style.display = 'none'; }} />
+                  ) : (
+                    <div className="preview-fallback">{media.mediaType === 'image' ? <ImageIcon size={38} aria-hidden="true" /> : <Film size={38} aria-hidden="true" />}</div>
+                  )}
+                  <span className="preview-tag">
+                    {mediaPlatform ? <mediaPlatform.Icon aria-hidden="true" /> : <Globe2 size={12} aria-hidden="true" />} {media.platform}
+                  </span>
+                  {media.duration > 0 && <span className="preview-tag is-right"><Clock3 size={12} aria-hidden="true" /> {formatDuration(media.duration)}</span>}
+                  {media.mediaType === 'image' && <span className="preview-tag is-right"><ImageIcon size={12} aria-hidden="true" /> {t('result.photo')}</span>}
+                </div>
+
+                <div className="media-details">
+                  <span className="ready-label">{t('result.found')}</span>
+                  <h2>{media.title}</h2>
+                  <p className="media-byline">
+                    {media.creator && <span>{media.creator}</span>}
+                    {media.creator && media.viewCount > 0 && <i aria-hidden="true">·</i>}
+                    {media.viewCount > 0 && <span>{formatViews(media.viewCount)}</span>}
+                  </p>
+                  <a className="source-link" href={media.sourceUrl} target="_blank" rel="noreferrer">
+                    {t('result.source')} <ArrowUpRight size={14} aria-hidden="true" />
+                  </a>
+                </div>
+              </div>
+
+              {media.itemCount > 1 && (
+                <p className="msg is-warn"><ImageIcon size={16} aria-hidden="true" /> <span>{t('result.multi')}</span></p>
+              )}
+
+              <div className="format-panel">
+                {media.mediaType === 'video' ? (
+                  <div className="seg" role="tablist" aria-label={t('format.label')}>
+                    <button type="button" role="tab" aria-selected={selectedType === 'video'} className={`seg-btn${selectedType === 'video' ? ' is-on' : ''}`} onClick={() => chooseType('video')} disabled={isWorking}>
+                      <Film size={16} aria-hidden="true" /> {t('format.video')}
+                    </button>
+                    <button type="button" role="tab" aria-selected={selectedType === 'audio'} className={`seg-btn${selectedType === 'audio' ? ' is-on' : ''}`} onClick={() => chooseType('audio')} disabled={isWorking}>
+                      <AudioLines size={16} aria-hidden="true" /> {t('format.audio')}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="format-card">
+                    <span className="format-icon" style={{ '--tile': 'var(--blue)' }}><ImageIcon size={20} aria-hidden="true" /></span>
+                    <div><strong>{t('format.image')}</strong><span>{t('format.imageSub')}</span></div>
+                  </div>
+                )}
+
+                {selectedType === 'video' && (
+                  <div className="quality-section">
+                    <div className="quality-heading"><span>{t('quality.title')}</span><span>{t('quality.sub')}</span></div>
+                    <div className="quality-grid">
+                      {[
+                        { id: 'best', label: t('quality.best'), sublabel: media.maxHeight ? t('quality.max', { h: media.maxHeight }) : t('quality.available') },
+                        { id: '1080', label: '1080p', sublabel: t('quality.fullHd'), height: 1080 },
+                        { id: '720', label: '720p', sublabel: t('quality.hd'), height: 720 },
+                        { id: '480', label: '480p', sublabel: t('quality.smaller'), height: 480 },
+                      ].map((option) => {
+                        const unavailable = option.height && media.maxHeight > 0 && media.maxHeight < option.height;
+                        return (
+                          <button
+                            type="button"
+                            key={option.id}
+                            className={`quality-button${quality === option.id ? ' selected' : ''}`}
+                            aria-pressed={quality === option.id}
+                            onClick={() => { setQuality(option.id); if (job && !isWorking) setJob(null); }}
+                            disabled={isWorking || unavailable}
+                            title={unavailable ? t('quality.notAvailable') : ''}
+                          >
+                            <span>{option.label}{quality === option.id && <Check size={14} aria-hidden="true" />}</span>
+                            <small>{unavailable ? t('quality.unavailable') : option.sublabel}</small>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {selectedType === 'audio' && (
+                  <div className="format-card">
+                    <span className="format-icon" style={{ '--tile': 'var(--blue)' }}><AudioLines size={20} aria-hidden="true" /></span>
+                    <div><strong>{t('format.audioTitle')}</strong><span>{t('format.audioSub')}</span></div>
+                    <CheckCircle2 size={19} aria-hidden="true" />
+                  </div>
+                )}
+
+                {!job && (
+                  <button className="btn btn-primary btn-wide" type="button" onClick={handleDownload}>
+                    <Download size={18} aria-hidden="true" /> {t(`download.${selectedType}`)} <ArrowRight size={17} aria-hidden="true" />
                   </button>
                 )}
-                <button className="paste-button" type="button" onClick={handlePaste}>
-                  <Clipboard size={15} /> <span>Paste</span>
-                </button>
-              </div>
-              <button className="fetch-button" type="submit" disabled={status === 'loading'}>
-                {status === 'loading' ? <LoaderCircle className="spin" size={19} /> : <Zap size={18} fill="currentColor" />}
-                <span>{status === 'loading' ? 'Fetching...' : 'Fetch media'}</span>
-                {status !== 'loading' && <ArrowRight size={17} />}
-              </button>
-            </form>
 
-            {notice && <div className="notice-message"><CheckCircle2 size={15} /> {notice}</div>}
-            {error && <div className="error-message" role="alert"><AlertCircle size={18} /> <span>{error}</span></div>}
-
-            {status === 'loading' && (
-              <div className="fetching-state">
-                <div className="fetching-icon"><LoaderCircle className="spin" size={23} /></div>
-                <div><strong>Finding your media</strong><span>Getting the post details and available formats...</span></div>
-                <div className="loading-dots"><i /><i /><i /></div>
-              </div>
-            )}
-
-            {media && (
-              <div className="media-result">
-                <div className="result-layout">
-                  <div className="media-preview">
-                    {media.thumbnail ? (
-                      <img src={media.thumbnail} alt="Post preview" referrerPolicy="no-referrer" onError={(event) => { event.currentTarget.style.display = 'none'; }} />
-                    ) : (
-                      <div className="preview-fallback">{media.mediaType === 'image' ? <ImageIcon size={38} /> : <Film size={38} />}</div>
-                    )}
-                    <div className="preview-shade" />
-                    <div className="preview-platform">{mediaPlatform ? <mediaPlatform.Icon /> : <Globe2 size={11} />} {media.platform}</div>
-                    {media.duration > 0 && <div className="preview-duration"><Clock3 size={12} /> {formatDuration(media.duration)}</div>}
-                    {media.mediaType === 'image' && <div className="preview-duration"><ImageIcon size={12} /> Photo</div>}
+                {isWorking && (
+                  <div className="progress-card" role="status">
+                    <div className="progress-topline">
+                      <span><LoaderCircle className="spin" size={18} aria-hidden="true" /> {job.status === 'processing' ? t('progress.preparing') : t('progress.downloading')}</span>
+                      <strong>{job.progress}%</strong>
+                    </div>
+                    <div className="meter" role="progressbar" aria-label={t('progress.label')} aria-valuenow={job.progress} aria-valuemin={0} aria-valuemax={100}>
+                      <i style={{ '--pct': `${Math.max(3, job.progress)}%` }} />
+                    </div>
+                    <div className="progress-meta">
+                      <span>
+                        {job.status === 'processing'
+                          ? t('progress.finishing')
+                          : job.speed
+                            ? (job.eta ? t('progress.speed', { speed: job.speed, eta: job.eta }) : job.speed)
+                            : t('progress.starting')}
+                      </span>
+                      <button className="btn btn-ghost btn-small" type="button" onClick={cancelDownload}>{t('progress.cancel')}</button>
+                    </div>
                   </div>
-
-                  <div className="media-details">
-                    <div className="ready-label"><span /> MEDIA FOUND</div>
-                    <h2>{media.title}</h2>
-                    <p className="media-byline">
-                      {media.creator && <span>{media.creator}</span>}
-                      {media.creator && media.viewCount > 0 && <i>•</i>}
-                      {media.viewCount > 0 && <span>{formatViews(media.viewCount)}</span>}
-                    </p>
-                    <a className="source-link" href={media.sourceUrl} target="_blank" rel="noreferrer">View original post <ArrowRight size={12} /></a>
-                  </div>
-                </div>
-
-                {media.itemCount > 1 && (
-                  <div className="carousel-note"><ImageIcon size={15} /> This post has multiple items. The first item will be prepared.</div>
                 )}
 
-                <div className="format-panel">
-                  {media.mediaType === 'video' ? (
-                    <div className="type-tabs" role="tablist" aria-label="Media format">
-                      <button type="button" role="tab" aria-selected={selectedType === 'video'} className={selectedType === 'video' ? 'selected' : ''} onClick={() => chooseType('video')} disabled={isWorking}>
-                        <Film size={16} /> Video
-                      </button>
-                      <button type="button" role="tab" aria-selected={selectedType === 'audio'} className={selectedType === 'audio' ? 'selected' : ''} onClick={() => chooseType('audio')} disabled={isWorking}>
-                        <AudioLines size={16} /> Audio only
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="image-format-label"><ImageIcon size={17} /> Original image <span>Best available quality</span></div>
-                  )}
+                {job?.status === 'ready' && (
+                  <div className="download-ready" role="status">
+                    <span className="ready-check"><Check size={22} aria-hidden="true" /></span>
+                    <div className="ready-copy"><strong>{t('ready.title')}</strong><span title={job.fileName}>{job.fileName}</span></div>
+                    <a className="btn btn-small" href={`/api/jobs/${job.id}/file`} download={job.fileName}>
+                      <Download size={16} aria-hidden="true" /> {t('ready.again')}
+                    </a>
+                  </div>
+                )}
 
-                  {selectedType === 'video' && (
-                    <div className="quality-section">
-                      <div className="quality-heading"><span>Choose quality</span><span>MP4 · Video + audio</span></div>
-                      <div className="quality-grid">
-                        {[
-                          { id: 'best', label: 'Best', sublabel: media.maxHeight ? `${media.maxHeight}p max` : 'Available' },
-                          { id: '1080', label: '1080p', sublabel: 'Full HD', height: 1080 },
-                          { id: '720', label: '720p', sublabel: 'HD', height: 720 },
-                          { id: '480', label: '480p', sublabel: 'Smaller', height: 480 },
-                        ].map((option) => {
-                          const unavailable = option.height && media.maxHeight > 0 && media.maxHeight < option.height;
-                          return (
-                            <button
-                              type="button"
-                              key={option.id}
-                              className={`quality-button ${quality === option.id ? 'selected' : ''}`}
-                              onClick={() => { setQuality(option.id); if (job && !isWorking) setJob(null); }}
-                              disabled={isWorking || unavailable}
-                              title={unavailable ? 'This quality is not available for the post' : ''}
-                            >
-                              <span>{option.label}{quality === option.id && <Check size={13} />}</span>
-                              <small>{unavailable ? 'Unavailable' : option.sublabel}</small>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {selectedType === 'audio' && (
-                    <div className="audio-format-card">
-                      <div className="audio-icon"><AudioLines size={21} /></div>
-                      <div><strong>MP3 audio</strong><span>High quality · Audio only</span></div>
-                      <CheckCircle2 size={19} />
-                    </div>
-                  )}
-
-                  {!job && (
-                    <button className="download-button" type="button" onClick={handleDownload}>
-                      <Download size={19} /> Download {selectedType === 'audio' ? 'audio' : selectedType === 'image' ? 'image' : 'video'} <ArrowRight size={17} />
+                {job?.status === 'error' && (
+                  <div className="job-error" role="alert">
+                    <AlertCircle size={20} aria-hidden="true" />
+                    <div><strong>{t('jobError.title')}</strong><span>{tr(job.errorCode, job.error)}</span></div>
+                    <button className="btn btn-small" type="button" onClick={() => setJob(null)}>
+                      <RotateCcw size={15} aria-hidden="true" /> {t('jobError.tryAgain')}
                     </button>
-                  )}
-
-                  {isWorking && (
-                    <div className="progress-card">
-                      <div className="progress-topline">
-                        <div><LoaderCircle className="spin" size={17} /><strong>{job.status === 'processing' ? 'Preparing your file' : 'Downloading your media'}</strong></div>
-                        <span>{job.progress}%</span>
-                      </div>
-                      <div className="progress-track"><div style={{ width: `${Math.max(3, job.progress)}%` }} /></div>
-                      <div className="progress-meta">
-                        <span>{job.status === 'processing' ? 'Almost there — finishing the file...' : job.speed ? `${job.speed}${job.eta ? ` · ${job.eta}s left` : ''}` : 'Starting the download...'}</span>
-                        <button type="button" onClick={cancelDownload}>Cancel</button>
-                      </div>
-                    </div>
-                  )}
-
-                  {job?.status === 'ready' && (
-                    <div className="download-ready">
-                      <div className="ready-check"><Check size={23} /></div>
-                      <div className="ready-copy"><strong>Your file is ready</strong><span title={job.fileName}>{job.fileName}</span></div>
-                      <a href={`/api/jobs/${job.id}/file`} download={job.fileName}><Download size={16} /> Save again</a>
-                    </div>
-                  )}
-
-                  {job?.status === 'error' && (
-                    <div className="job-error">
-                      <AlertCircle size={19} />
-                      <div><strong>Download didn’t finish</strong><span>{job.error}</span></div>
-                      <button type="button" onClick={() => setJob(null)}><RotateCcw size={15} /> Try again</button>
-                    </div>
-                  )}
-                </div>
-
-                <button className="start-over" type="button" onClick={resetDownloader} disabled={isWorking}><RotateCcw size={13} /> Save another post</button>
+                  </div>
+                )}
               </div>
-            )}
 
-            {!media && status !== 'loading' && (
-              <div className="card-footer">
-                <span className="works-with">Works with</span>
-                <div className="mini-platforms">
-                  {PLATFORMS.slice(0, 7).map(({ id, name, Icon }) => <span key={id} title={name}><Icon /></span>)}
-                </div>
-                <span className="and-more">and more</span>
-                <div className="footer-divider" />
-                <span className="no-signup"><LockKeyhole size={12} /> No sign-up</span>
+              <button className="btn btn-ghost btn-small start-over" type="button" onClick={resetDownloader} disabled={isWorking}>
+                <RotateCcw size={14} aria-hidden="true" /> {t('result.another')}
+              </button>
+            </div>
+          )}
+
+          {!media && status !== 'loading' && (
+            <div className="card-footer">
+              <span>{t('card.worksWith')}</span>
+              <div className="mini-platforms">
+                {PLATFORMS.slice(0, 7).map(({ id, name, Icon }) => <span key={id} title={name}><Icon aria-hidden="true" /></span>)}
               </div>
-            )}
-          </div>
-
-          <div className="trust-row">
-            <span><CheckCircle2 size={15} /> Original quality</span>
-            <span><ShieldCheck size={15} /> Files deleted after 30 min</span>
-            <span><Zap size={15} /> No account needed</span>
-          </div>
+              <span>{t('card.andMore')}</span>
+              <span className="no-signup"><LockKeyhole size={14} aria-hidden="true" /> {t('card.noSignup')}</span>
+            </div>
+          )}
         </section>
 
-        <section className="how-section" id="how-it-works">
-          <div className="section-heading">
-            <div className="section-eyebrow">THREE STEPS. THAT’S IT.</div>
-            <h2>From your feed to your folder.</h2>
-            <p>Keeping a favorite post shouldn’t be complicated.</p>
-          </div>
+        <p className="pull-rule">
+          <ShieldCheck size={18} aria-hidden="true" />
+          <span>{t('rule')}</span>
+        </p>
+
+        <div className="trust-row">
+          <span><CheckCircle2 size={15} aria-hidden="true" /> {t('trust.quality')}</span>
+          <span><ShieldCheck size={15} aria-hidden="true" /> {t('trust.deleted')}</span>
+          <span><Zap size={15} aria-hidden="true" /> {t('trust.noAccount')}</span>
+        </div>
+
+        <section className="pull-section" id="how-it-works" aria-labelledby="how-title">
+          <h2 id="how-title">{t('how.title')}</h2>
           <div className="steps-grid">
             <article className="step-card">
               <span className="step-number">01</span>
-              <div className="step-icon copy-icon"><Copy size={23} /></div>
-              <h3>Copy the link</h3>
-              <p>Grab the URL of a public photo or video post from your favorite platform.</p>
+              <span className="step-icon" style={{ '--tile': 'var(--lime)' }}><Copy size={22} aria-hidden="true" /></span>
+              <h3>{t('how.s1')}</h3>
+              <p>{t('how.s1p')}</p>
             </article>
-            <article className="step-card featured-step">
+            <article className="step-card">
               <span className="step-number">02</span>
-              <div className="step-icon choose-icon"><Film size={23} /></div>
-              <h3>Pick your format</h3>
-              <p>Preview the media, then choose your video quality or save just the audio.</p>
+              <span className="step-icon" style={{ '--tile': 'var(--pink)' }}><Film size={22} aria-hidden="true" /></span>
+              <h3>{t('how.s2')}</h3>
+              <p>{t('how.s2p')}</p>
             </article>
             <article className="step-card">
               <span className="step-number">03</span>
-              <div className="step-icon save-icon"><FolderDown size={23} /></div>
-              <h3>Save & enjoy</h3>
-              <p>Download it straight to your device and keep it for whenever you need it.</p>
+              <span className="step-icon" style={{ '--tile': 'var(--blue)' }}><FolderDown size={22} aria-hidden="true" /></span>
+              <h3>{t('how.s3')}</h3>
+              <p>{t('how.s3p')}</p>
             </article>
           </div>
         </section>
 
-        <section className="privacy-strip">
-          <div className="privacy-icon"><ShieldCheck size={28} /></div>
-          <div><h2>Your media. Your device. Your call.</h2><p>No accounts, no download history, and no permanent file storage.</p></div>
-          <div className="privacy-pills"><span><Check size={14} /> No sign-up</span><span><Check size={14} /> Auto-cleanup</span></div>
+        <section className="privacy-strip" aria-labelledby="privacy-title">
+          <div className="privacy-head">
+            <ShieldCheck size={24} aria-hidden="true" />
+            <h2 id="privacy-title">{t('privacy.title')}</h2>
+          </div>
+          <div className="privacy-body">
+            <p>{t('privacy.body')}</p>
+            <div className="privacy-pills">
+              <span><Check size={14} aria-hidden="true" /> {t('privacy.noSignup')}</span>
+              <span><Check size={14} aria-hidden="true" /> {t('privacy.cleanup')}</span>
+              <span><Check size={14} aria-hidden="true" /> {t('privacy.noHistory')}</span>
+            </div>
+          </div>
         </section>
 
-        <section className="platform-section" id="platforms">
-          <div className="section-heading platform-heading">
-            <div className="section-eyebrow">ALL YOUR FAVORITES</div>
-            <h2>One tool. Plenty of platforms.</h2>
-            <p>Save public media from the places you already love.</p>
-          </div>
+        <section className="pull-section" id="platforms" aria-labelledby="platforms-title">
+          <h2 id="platforms-title">{t('platforms.title')}</h2>
           <div className="platform-grid">
             {PLATFORMS.map(({ id, name, Icon, color }) => (
               <div className="platform-item" key={id}>
-                <span className="platform-item-icon" style={{ '--platform-color': color }}><Icon /></span>
+                <span className="platform-icon" style={{ color }}><Icon aria-hidden="true" /></span>
                 <span>{name}</span>
-                <CheckCircle2 size={14} />
+                <CheckCircle2 size={15} aria-hidden="true" />
               </div>
             ))}
           </div>
-          <p className="platform-note">Availability varies by post type and region. Private, deleted, sign-in required, and protected media aren’t supported.</p>
+          <p className="platform-note">{t('platforms.note')}</p>
         </section>
       </main>
 
       <footer className="site-footer">
-        <div className="footer-inner">
-          <div className="footer-brand-wrap"><Brand footer /><span>Keep the moments that matter.</span></div>
-          <p>Download only content you own or have permission to save.<br />Please respect creators and each platform’s terms.</p>
-          <a className="back-to-top" href="#top">Back to top <ArrowRight size={14} /></a>
+        <div className="container footer-inner">
+          <img className="logo-img" src="/vyzx-logo.png" alt="VYZX" width="466" height="238" style={{ '--logo-size': '30px' }} />
+          <div className="footer-copy">
+            <p>{t('footer.line1')}</p>
+            <p>{t('footer.line2')}</p>
+          </div>
         </div>
-        <div className="footer-bottom"><span>© 2026 Pull</span><span>Made for your saved folder <FolderDown size={13} /></span></div>
       </footer>
-    </div>
+    </>
   );
 }
 

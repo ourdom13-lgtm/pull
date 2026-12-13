@@ -14,6 +14,19 @@ A full-stack web app for saving photos and videos from public social-media posts
 - Per-IP rate limits for media lookups and download requests
 - Automatic server-side file cleanup after 30 minutes and on restart
 - Responsive interface with no account or download history
+- Light and dark mode that follows the phone until the visitor chooses
+
+## Look
+
+Pull uses the VYZX look: cream paper, thick ink borders, hard shadows and loud accent colours, in a light and a dark mode. Dark mode follows the phone until the visitor presses the Sun/Moon button; the choice is then kept in the browser.
+
+The colours are tokens at the top of `src/styles.css`. To restyle dark mode, change the `:root[data-theme='dark']` block. `public/theme.js` sets the theme before the page is painted, so a dark phone never sees a flash of the light page.
+
+The logo in the header and the "All tools" link point to the VYZX site. Change `VYZX_URL` at the top of `src/App.jsx` if that address changes.
+
+## Fonts
+
+The fonts are part of the site (through [Fontsource](https://fontsource.org)), so no other site is contacted when a page loads: Archivo Black (headings), Manrope (text) and Space Mono (labels and buttons). They are licensed under the SIL Open Font License 1.1.
 
 ## Run locally
 
@@ -56,7 +69,8 @@ YouTube, Instagram, TikTok, X/Twitter, Facebook, Reddit, Pinterest, Vimeo, Threa
 ## Project structure
 
 - `src/App.jsx` — downloader interface and client-side job polling
-- `src/styles.css` — responsive visual design
+- `src/styles.css` — responsive visual design, colour tokens, and dark mode
+- `src/theme.js` and `public/theme.js` — light/dark mode
 - `server/index.js` — URL validation, extractor process management, download jobs, and file delivery
 - `storage/downloads/` — temporary job files; automatically cleaned up
 

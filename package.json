@@ -6,9 +6,15 @@
   "scripts": {
     "dev": "concurrently -k -n server,client \"node --watch server/index.js\" \"vite --host 0.0.0.0\"",
     "build": "vite build",
-    "start": "NODE_ENV=production node server/index.js"
+    "start": "NODE_ENV=production node server/index.js",
+    "test": "node --test"
   },
   "dependencies": {
+    "@fontsource-variable/kantumruy-pro": "^5.3.1",
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@fontsource/archivo-black": "^5.3.1",
+    "@fontsource/koulen": "^5.3.1",
+    "@fontsource/space-mono": "^5.3.1",
     "express": "^5.1.0",
     "express-rate-limit": "^8.7.6",
     "lucide-react": "^0.468.0",
