@@ -110,6 +110,7 @@ export default {
   'api.serverError': 'Something went wrong on our end. Please try again.',
   'api.extractorUnsupported': 'This post URL isn’t supported yet. Try another public post link.',
   'api.extractorPrivate': 'This post is private, unavailable, or requires sign-in. Pull only works with public posts.',
+  'api.extractorBlocked': 'The platform is refusing our server right now. Please try again in a few minutes.',
   'api.extractorRateLimited': 'The platform is rate-limiting requests. Please wait a moment and try again.',
   'api.extractorMissing': 'This post could not be found or is no longer available.',
   'api.extractorTooLarge': 'This file is larger than the 500 MB download limit.',

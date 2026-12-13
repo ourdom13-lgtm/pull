@@ -66,6 +66,8 @@ The public server limits each IP to 30 media lookups and 12 download requests pe
 
 YouTube, Instagram, TikTok, X/Twitter, Facebook, Reddit, Pinterest, Vimeo, Threads, Snapchat, Tumblr, and Twitch. Support depends on the current extractor and the post's availability. Private, deleted, sign-in-required, DRM-protected, and region-restricted posts may not work. Multi-item posts currently prepare the first item.
 
+YouTube sometimes refuses requests that come from a cloud server. When that happens, Pull asks again in other ways, and it shows a clear message if every way is refused.
+
 ## Project structure
 
 - `src/App.jsx` — downloader interface and client-side job polling

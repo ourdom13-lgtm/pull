@@ -34,6 +34,7 @@ const MESSAGES = {
   serverError: 'Something went wrong on our end. Please try again.',
   extractorUnsupported: 'This post URL isn’t supported yet. Try another public post link.',
   extractorPrivate: 'This post is private, unavailable, or requires sign-in. Pull only works with public posts.',
+  extractorBlocked: 'The platform is refusing our server right now. Please try again in a few minutes.',
   extractorRateLimited: 'The platform is rate-limiting requests. Please wait a moment and try again.',
   extractorMissing: 'This post could not be found or is no longer available.',
   extractorTooLarge: 'This file is larger than the 500 MB download limit.',
@@ -120,10 +121,17 @@ function validatePostUrl(value) {
 function extractorErrorCode(message = '') {
   const text = message.toLowerCase();
   if (text.includes('unsupported url')) return 'extractorUnsupported';
+  // "Sign in to confirm you're not a bot" is the platform refusing our server, not a private post
+  if (text.includes('not a bot') || text.includes('captcha') || text.includes('failed to extract any player response')
+    || text.includes('ip is likely being blocked')) {
+    return 'extractorBlocked';
+  }
   if (text.includes('private') || text.includes('login') || text.includes('cookies') || text.includes('sign in')) {
     return 'extractorPrivate';
   }
-  if (text.includes('429') || text.includes('too many requests')) return 'extractorRateLimited';
+  if (text.includes('429') || text.includes('too many requests') || text.includes('try again later')) {
+    return 'extractorRateLimited';
+  }
   if (text.includes('copyright') || text.includes('removed') || text.includes('not found') || text.includes('404')) {
     return 'extractorMissing';
   }
@@ -131,7 +139,37 @@ function extractorErrorCode(message = '') {
   return 'extractorFailed';
 }
 
-function runExtractor(url) {
+// The last "ERROR:" line of yt-dlp's output, short enough to log and to send back for diagnosing a failure.
+function extractorReason(message = '') {
+  const lines = message.split('\n').map((line) => line.trim()).filter(Boolean);
+  const errorLine = lines.filter((line) => line.startsWith('ERROR:')).pop() || lines.pop() || '';
+  return errorLine.replace(/^ERROR:\s*/, '').slice(0, 240);
+}
+
+// YouTube refuses some of yt-dlp's "players" when the request comes from a cloud server, and which ones it
+// refuses changes every few months. So for YouTube, Pull asks in a few different ways and keeps the first
+// answer that works. `null` means "let yt-dlp choose".
+const YOUTUBE_WAYS = [
+  null,
+  ['--extractor-args', 'youtube:player_client=tv_simply'],
+  ['--extractor-args', 'youtube:player_client=ios_producer'],
+  ['--extractor-args', 'youtube:player_client=web_embedded'],
+];
+// Only a refusal is worth another way. A private post, a missing post or a rate limit is the same whichever way we ask.
+const RETRYABLE_CODES = new Set(['extractorBlocked', 'extractorFailed']);
+const INSPECT_TIMEOUT = 60_000;
+const INSPECT_RETRY_TIMEOUT = 20_000;
+// The way that worked last is tried first, so a server that has been refused the usual way does not pay for it every time.
+const workingWay = new Map();
+
+function waysFor(platformId) {
+  if (platformId !== 'youtube') return [null];
+  const remembered = workingWay.get(platformId);
+  if (remembered === undefined) return YOUTUBE_WAYS;
+  return [remembered, ...YOUTUBE_WAYS.filter((way) => way !== remembered)];
+}
+
+function spawnExtractor(url, way, timeoutMs) {
   return new Promise((resolve, reject) => {
     const child = spawn(extractor, [
       '--ignore-config',
@@ -143,6 +181,7 @@ function runExtractor(url) {
       '--retries', '2',
       '--extractor-retries', '2',
       '--js-runtimes', 'node',
+      ...(way || []),
       '--', url,
     ], { stdio: ['ignore', 'pipe', 'pipe'] });
 
@@ -151,7 +190,7 @@ function runExtractor(url) {
     const timeout = setTimeout(() => {
       child.kill('SIGKILL');
       reject(fail('extractorTimeout', 504));
-    }, 60000);
+    }, timeoutMs);
 
     child.stdout.on('data', (chunk) => {
       if (stdout.length < 20_000_000) stdout += chunk.toString();
@@ -166,7 +205,9 @@ function runExtractor(url) {
     child.on('close', (code) => {
       clearTimeout(timeout);
       if (code !== 0) {
-        reject(fail(extractorErrorCode(stderr), 422));
+        const error = fail(extractorErrorCode(stderr), 422);
+        error.reason = extractorReason(stderr);
+        reject(error);
         return;
       }
       try {
@@ -176,6 +217,28 @@ function runExtractor(url) {
       }
     });
   });
+}
+
+async function runExtractor(url, platform) {
+  const ways = waysFor(platform.id);
+  let lastError;
+  for (let index = 0; index < ways.length; index += 1) {
+    try {
+      const info = await spawnExtractor(url, ways[index], index === 0 ? INSPECT_TIMEOUT : INSPECT_RETRY_TIMEOUT);
+      if (platform.id === 'youtube') workingWay.set(platform.id, ways[index]);
+      return info;
+    } catch (error) {
+      lastError = error;
+      console.warn(`[pull] Lookup way ${index} failed: ${error.code || 'error'} ${error.reason || error.message}`);
+      if (!RETRYABLE_CODES.has(error.code)) break;
+    }
+  }
+  throw lastError;
+}
+
+async function emptyDirectory(directory) {
+  const entries = await readdir(directory).catch(() => []);
+  await Promise.all(entries.map((name) => rm(path.join(directory, name), { recursive: true, force: true })));
 }
 
 function normalizeMedia(info, platform, sourceUrl) {
@@ -217,6 +280,7 @@ function publicJob(job) {
     mediaType: job.mediaType,
     error: job.error,
     errorCode: job.errorCode,
+    reason: job.reason,
   };
 }
 
@@ -238,39 +302,18 @@ function scheduleCleanup(job) {
   job.cleanupTimer.unref();
 }
 
-function startDownload(job, url, quality) {
-  const args = [
-    '--ignore-config',
-    '--newline',
-    '--yes-playlist',
-    '--playlist-items', '1',
-    '--max-filesize', '500M',
-    '--socket-timeout', '20',
-    '--retries', '2',
-    '--extractor-retries', '2',
-    '--js-runtimes', 'node',
-    '--windows-filenames',
-    '--trim-filenames', '120',
-    '--paths', job.directory,
-    '--output', '%(title).70B-%(id)s.%(ext)s',
-    '--progress-template', 'download:PULL_PROGRESS:%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s',
-    '--print', 'after_move:PULL_FILE:%(filepath)s',
-  ];
-
-  if (quality === 'audio') {
-    args.push('-f', 'bestaudio/best', '-x', '--audio-format', 'mp3', '--audio-quality', '0');
-  } else if (quality === 'image') {
-    args.push('-f', 'best');
-  } else {
-    const heightFilter = ['1080', '720', '480'].includes(quality) ? `[height<=${quality}]` : '';
-    args.push('-f', `bv*${heightFilter}+ba/b${heightFilter}`, '--merge-output-format', 'mp4');
-  }
-  args.push('--', url);
-
-  const child = spawn(extractor, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-  job.child = child;
-  job.status = 'downloading';
+function startDownload(job, url, quality, platform) {
+  const ways = waysFor(platform.id);
+  let wayIndex = 0;
   let stderr = '';
+  let attemptStartedAt = 0;
+
+  // One clock for the whole job, so a second way can never make a download run longer than this.
+  const timeout = setTimeout(() => {
+    job.child?.kill('SIGKILL');
+    job.errorCode = 'downloadTimeout';
+    job.error = MESSAGES.downloadTimeout;
+  }, 10 * 60 * 1000);
 
   const handleOutput = (chunk) => {
     const lines = chunk.toString().split(/\r?\n/);
@@ -292,57 +335,113 @@ function startDownload(job, url, quality) {
     }
   };
 
-  child.stdout.on('data', handleOutput);
-  child.stderr.on('data', (chunk) => {
-    const text = chunk.toString();
-    stderr = `${stderr}${text}`.slice(-1_000_000);
-    handleOutput(text);
-  });
+  const launch = () => {
+    const args = [
+      '--ignore-config',
+      '--newline',
+      '--yes-playlist',
+      '--playlist-items', '1',
+      '--max-filesize', '500M',
+      '--socket-timeout', '20',
+      '--retries', '2',
+      '--extractor-retries', '2',
+      '--js-runtimes', 'node',
+      '--windows-filenames',
+      '--trim-filenames', '120',
+      '--paths', job.directory,
+      '--output', '%(title).70B-%(id)s.%(ext)s',
+      '--progress-template', 'download:PULL_PROGRESS:%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s',
+      '--print', 'after_move:PULL_FILE:%(filepath)s',
+      ...(ways[wayIndex] || []),
+    ];
 
-  const timeout = setTimeout(() => {
-    child.kill('SIGKILL');
-    job.errorCode = 'downloadTimeout';
-    job.error = MESSAGES.downloadTimeout;
-  }, 10 * 60 * 1000);
-
-  child.on('error', () => {
-    clearTimeout(timeout);
-    job.status = 'error';
-    job.errorCode = 'extractorNotStarted';
-    job.error = MESSAGES.extractorNotStarted;
-    scheduleCleanup(job);
-  });
-
-  child.on('close', async (code) => {
-    clearTimeout(timeout);
-    delete job.child;
-    if (job.status === 'cancelled') return;
-
-    if (code === 0 || code === 101) {
-      try {
-        const filePath = await findDownloadedFile(job.directory);
-        if (!filePath) throw new Error('No media file was created.');
-        const fileStats = await stat(filePath);
-        job.filePath = filePath;
-        job.fileName = path.basename(filePath);
-        job.fileSize = fileStats.size;
-        job.progress = 100;
-        job.status = 'ready';
-        job.speed = '';
-        job.eta = '';
-      } catch {
-        job.status = 'error';
-        job.errorCode = 'noFile';
-        job.error = MESSAGES.noFile;
-      }
+    if (quality === 'audio') {
+      args.push('-f', 'bestaudio/best', '-x', '--audio-format', 'mp3', '--audio-quality', '0');
+    } else if (quality === 'image') {
+      args.push('-f', 'best');
     } else {
-      console.error(`[pull] Download ${job.id} exited with code ${code}: ${stderr.trim()}`);
-      job.status = 'error';
-      if (!job.errorCode) job.errorCode = extractorErrorCode(stderr);
-      job.error = job.error || MESSAGES[job.errorCode];
+      const heightFilter = ['1080', '720', '480'].includes(quality) ? `[height<=${quality}]` : '';
+      args.push('-f', `bv*${heightFilter}+ba/b${heightFilter}`, '--merge-output-format', 'mp4');
     }
-    scheduleCleanup(job);
-  });
+    args.push('--', url);
+
+    const child = spawn(extractor, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    job.child = child;
+    job.status = 'downloading';
+    job.progress = 0;
+    job.speed = '';
+    job.eta = '';
+    stderr = '';
+    attemptStartedAt = Date.now();
+
+    child.stdout.on('data', handleOutput);
+    child.stderr.on('data', (chunk) => {
+      const text = chunk.toString();
+      stderr = `${stderr}${text}`.slice(-1_000_000);
+      handleOutput(text);
+    });
+
+    child.on('error', () => {
+      clearTimeout(timeout);
+      job.status = 'error';
+      job.errorCode = 'extractorNotStarted';
+      job.error = MESSAGES.extractorNotStarted;
+      scheduleCleanup(job);
+    });
+
+    child.on('close', async (code) => {
+      if (job.child === child) delete job.child;
+      if (job.status === 'cancelled') {
+        clearTimeout(timeout);
+        return;
+      }
+
+      if (code !== 0 && code !== 101) {
+        const errorCode = job.errorCode || extractorErrorCode(stderr);
+        // A refusal early in the download is worth one more way; a failure after most of the file is on disk is not.
+        const early = job.progress < 50 || Date.now() - attemptStartedAt < 30_000;
+        if (RETRYABLE_CODES.has(errorCode) && early && wayIndex < ways.length - 1) {
+          wayIndex += 1;
+          console.warn(`[pull] Download ${job.id}: ${errorCode} with way ${wayIndex - 1}, trying way ${wayIndex}`);
+          await emptyDirectory(job.directory);
+          if (job.status === 'cancelled' || !jobs.has(job.id)) return;
+          launch();
+          return;
+        }
+      }
+
+      clearTimeout(timeout);
+
+      if (code === 0 || code === 101) {
+        if (platform.id === 'youtube') workingWay.set(platform.id, ways[wayIndex]);
+        try {
+          const filePath = await findDownloadedFile(job.directory);
+          if (!filePath) throw new Error('No media file was created.');
+          const fileStats = await stat(filePath);
+          job.filePath = filePath;
+          job.fileName = path.basename(filePath);
+          job.fileSize = fileStats.size;
+          job.progress = 100;
+          job.status = 'ready';
+          job.speed = '';
+          job.eta = '';
+        } catch {
+          job.status = 'error';
+          job.errorCode = 'noFile';
+          job.error = MESSAGES.noFile;
+        }
+      } else {
+        console.error(`[pull] Download ${job.id} exited with code ${code}: ${stderr.trim()}`);
+        job.status = 'error';
+        if (!job.errorCode) job.errorCode = extractorErrorCode(stderr);
+        job.error = job.error || MESSAGES[job.errorCode];
+        job.reason = extractorReason(stderr);
+      }
+      scheduleCleanup(job);
+    });
+  };
+
+  launch();
 }
 
 app.get('/api/health', (_req, res) => {
@@ -352,7 +451,7 @@ app.get('/api/health', (_req, res) => {
 app.post('/api/inspect', inspectLimiter, async (req, res, next) => {
   try {
     const { url, platform } = validatePostUrl(req.body.url);
-    const info = await runExtractor(url);
+    const info = await runExtractor(url, platform);
     res.json({ media: normalizeMedia(info, platform, url) });
   } catch (error) {
     next(error);
@@ -386,7 +485,7 @@ app.post('/api/jobs', downloadLimiter, async (req, res, next) => {
       createdAt: Date.now(),
     };
     jobs.set(id, job);
-    startDownload(job, url, quality);
+    startDownload(job, url, quality, platform);
     res.status(202).json({ job: publicJob(job) });
   } catch (error) {
     next(error);
@@ -434,7 +533,7 @@ app.use((error, _req, res, _next) => {
   if (status === 500) console.error(error);
   // A known code keeps its own message; anything else (a crash, a broken request) gets the plain fallback.
   const code = error.code && MESSAGES[error.code] ? error.code : 'serverError';
-  res.status(status).json({ error: MESSAGES[code], code });
+  res.status(status).json({ error: MESSAGES[code], code, ...(error.reason ? { reason: error.reason } : {}) });
 });
 
 app.listen(port, '0.0.0.0', () => {
