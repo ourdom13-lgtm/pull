@@ -1,9 +1,9 @@
 // Every word a visitor can read, in Khmer. The keys are the same as in src/locales/en.js.
-// Words that stay in Latin on purpose: Pull, VYZX, MP3, MP4, HD, Full HD, MB, URL, and the platform names.
+// Words that stay in Latin on purpose: Pull, Opakar, MP3, MP4, HD, Full HD, MB, URL, and the platform names.
 export default {
   // page
-  'title': 'Pull — រក្សាទុកការបង្ហោះ · VYZX',
-  'brand.home': 'ទំព័រដើម VYZX',
+  'title': 'Pull — រក្សាទុកការបង្ហោះ · Opakar',
+  'brand.home': 'ទំព័រដើម Opakar',
   'header.note': 'ឧបករណ៍ឥតគិតថ្លៃ · មិនចាំបាច់ចុះឈ្មោះ',
   'lang.label': 'ភាសា',
   'theme.toDark': 'ប្ដូរទៅរបៀបងងឹត',
@@ -91,7 +91,7 @@ export default {
   'platforms.title': 'វេទិកា',
   'platforms.note': 'ភាពអាចប្រើបានអាស្រ័យលើប្រភេទការបង្ហោះ និងតំបន់។ មេឌៀឯកជន ត្រូវបានលុប តម្រូវឱ្យចូលគណនី និងមេឌៀដែលការពារ មិនត្រូវបានគាំទ្រទេ។',
   // footer
-  'footer.line1': 'Pull ជាឧបករណ៍មួយរបស់ VYZX។ ឧបករណ៍តូចៗ ដែលប្រើបានភ្លាមៗ',
+  'footer.line1': 'Pull ជាឧបករណ៍មួយរបស់ Opakar។ ឧបករណ៍តូចៗ ដែលប្រើបានភ្លាមៗ',
   'footer.line2': 'សូមទាញយកតែមាតិកាដែលអ្នកជាម្ចាស់ ឬមានការអនុញ្ញឱ្យរក្សាទុកប៉ុណ្ណោះ។',
   // server
   'api.invalidUrl': 'សូមបិទភ្ជាប់តំណ URL នៃការបង្ហោះឱ្យត្រឹមត្រូវដើម្បីបន្ត។',

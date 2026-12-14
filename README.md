@@ -18,11 +18,11 @@ A full-stack web app for saving photos and videos from public social-media posts
 
 ## Look
 
-Pull uses the VYZX look: cream paper, thick ink borders, hard shadows and loud accent colours, in a light and a dark mode. Dark mode follows the phone until the visitor presses the Sun/Moon button; the choice is then kept in the browser.
+Pull uses the Opakar look: cream paper, thick ink borders, hard shadows and loud accent colours, in a light and a dark mode. Dark mode follows the phone until the visitor presses the Sun/Moon button; the choice is then kept in the browser.
 
 The colours are tokens at the top of `src/styles.css`. To restyle dark mode, change the `:root[data-theme='dark']` block. `public/theme.js` sets the theme before the page is painted, so a dark phone never sees a flash of the light page.
 
-The logo in the header and the "All tools" link point to the VYZX site. Change `VYZX_URL` at the top of `src/App.jsx` if that address changes.
+The logo in the header and the "All tools" link point to the Opakar site. Change `OPAKAR_URL` at the top of `src/App.jsx` if that address changes.
 
 ## Fonts
 

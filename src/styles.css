@@ -1,4 +1,4 @@
-/* Pull uses the VYZX look: cream paper, thick ink borders, hard shadows, and loud accent colours.
+/* Pull uses the Opakar look: cream paper, thick ink borders, hard shadows, and loud accent colours.
    Light is the default; public/theme.js sets data-theme="dark" on <html> when the phone prefers dark
    or the visitor chose dark. Every white surface uses --surface, so both themes follow. */
 :root {

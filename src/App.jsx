@@ -42,8 +42,8 @@ import {
 import { LANGS, useI18n } from './i18n.jsx';
 import { useTheme } from './theme.js';
 
-// Where the VYZX home page lives. Change this one line if the address changes.
-const VYZX_URL = 'https://vyzx-production.up.railway.app';
+// Where the Opakar home page lives. Change this one line if the address changes.
+const OPAKAR_URL = 'https://vyzx-production.up.railway.app';
 
 const PLATFORMS = [
   { id: 'instagram', name: 'Instagram', Icon: FaInstagram, color: '#d9367c', domains: ['instagram.com'] },
@@ -250,8 +250,8 @@ function App() {
     <>
       <header className="site-header">
         <div className="container header-inner">
-          <a className="brand" href={VYZX_URL} aria-label={t('brand.home')}>
-            <img className="logo-img" src="/vyzx-logo.png" alt="VYZX" width="466" height="238" />
+          <a className="brand" href={OPAKAR_URL} aria-label={t('brand.home')}>
+            <img className="logo-img" src="/opakar-logo.png" alt="Opakar" width="302" height="192" />
           </a>
           <span className="header-note">{t('header.note')}</span>
           <div className="header-tools">
@@ -277,7 +277,7 @@ function App() {
       </header>
 
       <main className="container main">
-        <a className="back" href={`${VYZX_URL}/#tools`}>
+        <a className="back" href={`${OPAKAR_URL}/#tools`}>
           <ArrowLeft size={16} aria-hidden="true" /> {t('common.allTools')}
         </a>
         <header className="tool-head">
@@ -568,7 +568,7 @@ function App() {
 
       <footer className="site-footer">
         <div className="container footer-inner">
-          <img className="logo-img" src="/vyzx-logo.png" alt="VYZX" width="466" height="238" style={{ '--logo-size': '30px' }} />
+          <img className="logo-img" src="/opakar-logo.png" alt="Opakar" width="302" height="192" style={{ '--logo-size': '30px' }} />
           <div className="footer-copy">
             <p>{t('footer.line1')}</p>
             <p>{t('footer.line2')}</p>

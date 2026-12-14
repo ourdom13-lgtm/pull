@@ -3,8 +3,8 @@
 // The `api.*` keys match the message codes in server/index.js, so server messages can be shown in the visitor's language.
 export default {
   // page
-  'title': 'Pull — Save posts · VYZX',
-  'brand.home': 'VYZX home',
+  'title': 'Pull — Save posts · Opakar',
+  'brand.home': 'Opakar home',
   'header.note': 'Free tool · No sign-up',
   'lang.label': 'Language',
   'theme.toDark': 'Switch to dark mode',
@@ -92,7 +92,7 @@ export default {
   'platforms.title': 'Platforms',
   'platforms.note': 'Availability varies by post type and region. Private, deleted, sign-in required, and protected media aren’t supported.',
   // footer
-  'footer.line1': 'Pull is a VYZX tool. Small tools that just work.',
+  'footer.line1': 'Pull is an Opakar tool. Small tools that just work.',
   'footer.line2': 'Download only content you own or have permission to save.',
   // server
   'api.invalidUrl': 'Paste a valid post URL to continue.',

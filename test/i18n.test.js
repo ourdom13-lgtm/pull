@@ -29,7 +29,7 @@ test('no full stop after the repetition sign', () => {
 
 test('Khmer text uses Khmer letters wherever a word is Khmer', () => {
   for (const [key, text] of Object.entries(km)) {
-    // A few words are the same in both languages (for example "{n} px" and "{name} — VYZX").
+    // A few words are the same in both languages (for example "{n} px" and "{name} — Opakar").
     if (text === en[key]) continue;
     assert.match(text, /[\u1780-\u17FF]/, `${key} has no Khmer letters: ${text}`);
   }
