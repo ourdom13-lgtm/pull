@@ -18,7 +18,7 @@ A full-stack web app for saving photos and videos from public social-media posts
 
 ## Look
 
-Pull uses the Opakar look: cream paper, thick ink borders, hard shadows and loud accent colours, in a light and a dark mode. Dark mode follows the phone until the visitor presses the Sun/Moon button; the choice is then kept in the browser.
+Pull uses the Opakar look: cream paper, ink borders, soft shadows, rounded corners and loud accent colours, in a light and a dark mode. Parts of the page rise into place as they are scrolled to, and the icons keep moving gently; a phone with reduced motion turned on sees everything at once. Dark mode follows the phone until the visitor presses the Sun/Moon button; the choice is then kept in the browser.
 
 The colours are tokens at the top of `src/styles.css`. To restyle dark mode, change the `:root[data-theme='dark']` block. `public/theme.js` sets the theme before the page is painted, so a dark phone never sees a flash of the light page.
 

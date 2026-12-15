@@ -40,6 +40,7 @@ import {
   FaYoutube,
 } from 'react-icons/fa6';
 import { LANGS, useI18n } from './i18n.jsx';
+import { useReveal } from './lib/reveal.js';
 import { useTheme } from './theme.js';
 
 // Where the Opakar home page lives. Change this one line if the address changes.
@@ -87,6 +88,7 @@ async function apiRequest(path, options) {
 }
 
 function App() {
+  useReveal();
   const { lang, setLang, t } = useI18n();
   const { theme, toggle } = useTheme();
   const [url, setUrl] = useState('');
@@ -251,7 +253,7 @@ function App() {
       <header className="site-header">
         <div className="container header-inner">
           <a className="brand" href={OPAKAR_URL} aria-label={t('brand.home')}>
-            <img className="logo-img" src="/opakar-logo.png" alt="Opakar" width="302" height="192" />
+            <img className="logo-img" src="/opakar-logo.png" alt="Opakar" width="608" height="384" />
           </a>
           <span className="header-note">{t('header.note')}</span>
           <div className="header-tools">
@@ -286,7 +288,7 @@ function App() {
           <p className="tool-note">{t('head.note')}</p>
         </header>
 
-        <section className="pull-card" aria-label="Media downloader">
+        <section className="pull-card" aria-label="Media downloader" data-reveal="4">
           <div className="field-row">
             <label className="field-label" htmlFor="pull-url">{t('field.label')}</label>
             {detectedPlatform ? (
@@ -335,18 +337,18 @@ function App() {
             </div>
           </form>
 
-          {notice && <p className="msg is-ok" role="status"><CheckCircle2 size={16} aria-hidden="true" /> <span>{show(notice)}</span></p>}
-          {error && <p className="msg is-error" role="alert"><AlertCircle size={18} aria-hidden="true" /> <span>{show(error)}</span></p>}
+          {notice && <p className="msg is-ok" role="status" data-enter><CheckCircle2 size={16} aria-hidden="true" /> <span>{show(notice)}</span></p>}
+          {error && <p className="msg is-error" role="alert" data-enter><AlertCircle size={18} aria-hidden="true" /> <span>{show(error)}</span></p>}
 
           {status === 'loading' && (
-            <p className="load-line" role="status">
+            <p className="load-line" role="status" data-enter>
               <LoaderCircle className="spin" size={18} aria-hidden="true" />
               <span>{t('loading.finding')}</span>
             </p>
           )}
 
           {media && (
-            <div className="media-result">
+            <div className="media-result" data-enter>
               <div className="result-layout">
                 <div className="media-preview">
                   {media.thumbnail ? (
@@ -397,7 +399,7 @@ function App() {
                 )}
 
                 {selectedType === 'video' && (
-                  <div className="quality-section">
+                  <div className="quality-section" key="video">
                     <div className="quality-heading"><span>{t('quality.title')}</span><span>{t('quality.sub')}</span></div>
                     <div className="quality-grid">
                       {[
@@ -427,7 +429,7 @@ function App() {
                 )}
 
                 {selectedType === 'audio' && (
-                  <div className="format-card">
+                  <div className="format-card" key="audio">
                     <span className="format-icon" style={{ '--tile': 'var(--blue)' }}><AudioLines size={20} aria-hidden="true" /></span>
                     <div><strong>{t('format.audioTitle')}</strong><span>{t('format.audioSub')}</span></div>
                     <CheckCircle2 size={19} aria-hidden="true" />
@@ -441,7 +443,7 @@ function App() {
                 )}
 
                 {isWorking && (
-                  <div className="progress-card" role="status">
+                  <div className="progress-card" role="status" data-enter>
                     <div className="progress-topline">
                       <span><LoaderCircle className="spin" size={18} aria-hidden="true" /> {job.status === 'processing' ? t('progress.preparing') : t('progress.downloading')}</span>
                       <strong>{job.progress}%</strong>
@@ -463,7 +465,7 @@ function App() {
                 )}
 
                 {job?.status === 'ready' && (
-                  <div className="download-ready" role="status">
+                  <div className="download-ready" role="status" data-enter>
                     <span className="ready-check"><Check size={22} aria-hidden="true" /></span>
                     <div className="ready-copy"><strong>{t('ready.title')}</strong><span title={job.fileName}>{job.fileName}</span></div>
                     <a className="btn btn-small" href={`/api/jobs/${job.id}/file`} download={job.fileName}>
@@ -473,7 +475,7 @@ function App() {
                 )}
 
                 {job?.status === 'error' && (
-                  <div className="job-error" role="alert">
+                  <div className="job-error" role="alert" data-enter>
                     <AlertCircle size={20} aria-hidden="true" />
                     <div><strong>{t('jobError.title')}</strong><span>{tr(job.errorCode, job.error)}</span></div>
                     <button className="btn btn-small" type="button" onClick={() => setJob(null)}>
@@ -493,7 +495,7 @@ function App() {
             <div className="card-footer">
               <span>{t('card.worksWith')}</span>
               <div className="mini-platforms">
-                {PLATFORMS.slice(0, 7).map(({ id, name, Icon }) => <span key={id} title={name}><Icon aria-hidden="true" /></span>)}
+                {PLATFORMS.slice(0, 7).map(({ id, name, Icon }, index) => <span key={id} title={name} style={{ '--i': index }}><Icon aria-hidden="true" /></span>)}
               </div>
               <span>{t('card.andMore')}</span>
               <span className="no-signup"><LockKeyhole size={14} aria-hidden="true" /> {t('card.noSignup')}</span>
@@ -501,15 +503,15 @@ function App() {
           )}
         </section>
 
-        <p className="pull-rule">
+        <p className="pull-rule" data-reveal="5">
           <ShieldCheck size={18} aria-hidden="true" />
           <span>{t('rule')}</span>
         </p>
 
         <div className="trust-row">
-          <span><CheckCircle2 size={15} aria-hidden="true" /> {t('trust.quality')}</span>
-          <span><ShieldCheck size={15} aria-hidden="true" /> {t('trust.deleted')}</span>
-          <span><Zap size={15} aria-hidden="true" /> {t('trust.noAccount')}</span>
+          <span data-reveal="5"><CheckCircle2 size={15} aria-hidden="true" /> {t('trust.quality')}</span>
+          <span data-reveal="6"><ShieldCheck size={15} aria-hidden="true" /> {t('trust.deleted')}</span>
+          <span data-reveal="7"><Zap size={15} aria-hidden="true" /> {t('trust.noAccount')}</span>
         </div>
 
         <section className="pull-section" id="how-it-works" aria-labelledby="how-title">
@@ -517,19 +519,19 @@ function App() {
           <div className="steps-grid">
             <article className="step-card">
               <span className="step-number">01</span>
-              <span className="step-icon" style={{ '--tile': 'var(--lime)' }}><Copy size={22} aria-hidden="true" /></span>
+              <span className="step-icon" style={{ '--tile': 'var(--lime)', '--tilt': '-2deg' }}><Copy size={22} aria-hidden="true" /></span>
               <h3>{t('how.s1')}</h3>
               <p>{t('how.s1p')}</p>
             </article>
             <article className="step-card">
               <span className="step-number">02</span>
-              <span className="step-icon" style={{ '--tile': 'var(--pink)' }}><Film size={22} aria-hidden="true" /></span>
+              <span className="step-icon" style={{ '--tile': 'var(--pink)', '--tilt': '1.5deg' }}><Film size={22} aria-hidden="true" /></span>
               <h3>{t('how.s2')}</h3>
               <p>{t('how.s2p')}</p>
             </article>
             <article className="step-card">
               <span className="step-number">03</span>
-              <span className="step-icon" style={{ '--tile': 'var(--blue)' }}><FolderDown size={22} aria-hidden="true" /></span>
+              <span className="step-icon" style={{ '--tile': 'var(--blue)', '--tilt': '-1deg' }}><FolderDown size={22} aria-hidden="true" /></span>
               <h3>{t('how.s3')}</h3>
               <p>{t('how.s3p')}</p>
             </article>
@@ -568,7 +570,7 @@ function App() {
 
       <footer className="site-footer">
         <div className="container footer-inner">
-          <img className="logo-img" src="/opakar-logo.png" alt="Opakar" width="302" height="192" style={{ '--logo-size': '30px' }} />
+          <img className="logo-img" src="/opakar-logo.png" alt="Opakar" width="608" height="384" style={{ '--logo-size': '30px' }} />
           <div className="footer-copy">
             <p>{t('footer.line1')}</p>
             <p>{t('footer.line2')}</p>
